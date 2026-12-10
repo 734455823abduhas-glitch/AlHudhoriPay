@@ -18,3 +18,9 @@ local.properties
 debug.keystore
 .android-preview/
 *-debug.log
+.build-outputs/
+backend/data/
+backend/backups/
+*.sqlite
+*.sqlite-*
+my-upload-key.jks
