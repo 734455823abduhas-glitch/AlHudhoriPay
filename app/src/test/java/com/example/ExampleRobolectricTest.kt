@@ -1,6 +1,7 @@
 package com.example
 
 import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -19,6 +20,7 @@ import com.example.data.model.PriceRegion
 import com.example.data.model.TelecomCode
 import com.example.data.model.UserProfile
 import com.example.data.model.UserSessionItem
+import com.example.ui.auth.resolveDefaultWebClientId
 import com.example.ui.screens.BalanceRechargeScreen
 import com.example.ui.screens.DepositsScreen
 import com.example.ui.screens.ProfileScreen
@@ -28,6 +30,8 @@ import com.example.ui.theme.AlHudhoriTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -209,5 +213,17 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("dark_mode_switch").performClick()
         composeTestRule.waitForIdle()
         assertEquals(true, toggledDark)
+    }
+
+    @Test
+    fun `resolveDefaultWebClientId handles present and missing google-services resource safely`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val resolved = resolveDefaultWebClientId(context)
+        assertNotNull(resolved)
+
+        val unconfiguredContext = object : ContextWrapper(context) {
+            override fun getPackageName(): String = "com.example.missing.oauth.resources"
+        }
+        assertNull(resolveDefaultWebClientId(unconfiguredContext))
     }
 }

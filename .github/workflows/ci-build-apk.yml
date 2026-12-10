@@ -135,9 +135,29 @@ jobs:
             keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           fi
 
+      - name: Check optional Google Services secret
+        id: google_services_check
+        working-directory: ${{ steps.locate_android.outputs.dir }}
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f app/google-services.json ] && [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '\r\n ' | base64 -d > app/google-services.json
+            echo "created_temp=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "created_temp=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Compile Kotlin & run Android unit/Robolectric tests
         working-directory: ${{ steps.locate_android.outputs.dir }}
         run: ./gradlew :app:compileDebugKotlin :app:testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Clean up temporary google-services.json
+        if: always() && steps.google_services_check.outputs.created_temp == 'true'
+        working-directory: ${{ steps.locate_android.outputs.dir }}
+        run: rm -f app/google-services.json
 
       - name: Upload Android test reports
         if: always()
@@ -213,6 +233,21 @@ jobs:
             keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           fi
 
+      - name: Check optional Google Services secret
+        id: google_services_check
+        working-directory: ${{ steps.locate_android.outputs.dir }}
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f app/google-services.json ] && [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '\r\n ' | base64 -d > app/google-services.json
+            echo "created_temp=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "created_temp=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Build Debug APK
         working-directory: ${{ steps.locate_android.outputs.dir }}
         run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
@@ -263,6 +298,11 @@ jobs:
         if: always()
         working-directory: ${{ steps.locate_android.outputs.dir }}
         run: rm -f my-upload-key.jks
+
+      - name: Clean up temporary google-services.json
+        if: always() && steps.google_services_check.outputs.created_temp == 'true'
+        working-directory: ${{ steps.locate_android.outputs.dir }}
+        run: rm -f app/google-services.json
 
       - name: Upload Signed Release APK
         if: steps.release_signing.outputs.enabled == 'true'

@@ -1,8 +1,10 @@
 package com.example.ui.auth
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.util.Log
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,7 +33,6 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
-import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -45,6 +46,24 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
+/**
+ * Resolves Firebase-generated OAuth Web Client ID at runtime without breaking compilation
+ * when google-services.json is absent (e.g., CI builds using MissingGoogleServicesStrategy.WARN).
+ */
+@SuppressLint("DiscouragedApi")
+fun resolveDefaultWebClientId(context: Context): String? {
+    val resId = context.resources.getIdentifier(
+        "default_web_client_id",
+        "string",
+        context.packageName
+    )
+    if (resId == 0) return null
+    return runCatching { context.getString(resId) }
+        .getOrNull()
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+}
+
 fun attemptAutoSignIn(
     context: Context,
     credentialManager: CredentialManager,
@@ -52,13 +71,13 @@ fun attemptAutoSignIn(
     onUnauthenticated: () -> Unit,
     scope: CoroutineScope
 ) {
-    if (Firebase.auth.currentUser != null) {
+    val currentUser = runCatching { Firebase.auth.currentUser }.getOrNull()
+    if (currentUser != null) {
         onAuthSuccess()
         return
     }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
+    val clientId = resolveDefaultWebClientId(context)
+    if (clientId == null) {
         onUnauthenticated()
         return
     }
@@ -95,10 +114,9 @@ fun onGoogleSignInClicked(
     scope: CoroutineScope,
     onAuthCancelled: () -> Unit = {}
 ) {
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
-        onAuthError("تعذر العثور على إعدادات المصادقة الآمنة (default_web_client_id)")
+    val clientId = resolveDefaultWebClientId(context)
+    if (clientId == null) {
+        onAuthError("تسجيل الدخول عبر Google معطّل مؤقتاً لأن إعدادات Firebase OAuth (google-services.json) غير متوفرة في هذه النسخة.")
         return
     }
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
@@ -137,49 +155,66 @@ fun GoogleSignInButton(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
+    val defaultWebClientId = remember(context) { resolveDefaultWebClientId(context) }
+    val isGoogleConfigured = defaultWebClientId != null
     var isLoading by remember { mutableStateOf(false) }
 
-    Button(
-        onClick = {
-            isLoading = true
-            onGoogleSignInClicked(
-                context = context,
-                credentialManager = credentialManager,
-                onAuthSuccess = {
-                    isLoading = false
-                    onAuthSuccess()
-                },
-                onAuthError = { msg ->
-                    isLoading = false
-                    onAuthError(msg)
-                },
-                scope = scope,
-                onAuthCancelled = { isLoading = false }
+    Column(modifier = modifier.fillMaxWidth()) {
+        Button(
+            onClick = {
+                isLoading = true
+                onGoogleSignInClicked(
+                    context = context,
+                    credentialManager = credentialManager,
+                    onAuthSuccess = {
+                        isLoading = false
+                        onAuthSuccess()
+                    },
+                    onAuthError = { msg ->
+                        isLoading = false
+                        onAuthError(msg)
+                    },
+                    scope = scope,
+                    onAuthCancelled = { isLoading = false }
+                )
+            },
+            enabled = isGoogleConfigured && !isLoading,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp)
+                .testTag("google_sign_in_button"),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
             )
-        },
-        enabled = !isLoading,
-        modifier = modifier
-            .fillMaxWidth()
-            .height(54.dp)
-            .testTag("google_sign_in_button"),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary
-        )
-    ) {
-        if (isLoading) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(22.dp),
-                color = MaterialTheme.colorScheme.onPrimary,
-                strokeWidth = 2.5.dp
+        ) {
+            if (isLoading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(22.dp),
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    strokeWidth = 2.5.dp
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Filled.VerifiedUser,
+                    contentDescription = "تسجيل الدخول الآمن عبر Google"
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = if (isGoogleConfigured) label else "تسجيل الدخول عبر Google معطّل مؤقتاً",
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
+        }
+
+        if (!isGoogleConfigured) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "يتطلب تفعيل Google Sign-In تضمين إعدادات Firebase (google-services.json) المحتوية على معرف OAuth.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("google_signin_disabled_notice")
             )
-        } else {
-            Icon(
-                imageVector = Icons.Filled.VerifiedUser,
-                contentDescription = "تسجيل الدخول الآمن عبر Google"
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(text = label, style = MaterialTheme.typography.labelLarge)
         }
     }
 }
@@ -196,7 +231,7 @@ fun signOut(
             } catch (e: Exception) {
                 Log.w("Auth", "Failed to clear credential state: ${e.message}")
             } finally {
-                Firebase.auth.signOut()
+                runCatching { Firebase.auth.signOut() }
                 onSignOutComplete()
             }
         }
