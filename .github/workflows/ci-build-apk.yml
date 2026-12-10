@@ -34,17 +34,34 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Verify Backend & Admin Web syntax
+      - name: Verify Backend & Admin Web files
+        shell: bash
         run: |
-          for f in backend/src/*.mjs backend/src/services/*.mjs backend/tests/*.mjs firestore.test.js; do
-            node --check "$f"
-          done
-          test -f admin-web/index.html
-          test -f admin-web/styles.css
-          test -f admin-web/app.js
+          set -euo pipefail
+          checked=0
+          while IFS= read -r -d '' file; do
+            node --check "$file"
+            checked=$((checked + 1))
+          done < <(find backend -type f -name '*.mjs' -print0)
 
-      - name: Run Backend financial, RBAC, concurrency & backup tests
-        run: node --test backend/tests/*.test.mjs
+          if [ "$checked" -eq 0 ]; then
+            echo "Error: no backend .mjs files found." >&2
+            exit 1
+          fi
+
+          if [ -f firestore.test.js ]; then
+            node --check firestore.test.js
+          fi
+
+          for required_file in admin-web/index.html admin-web/styles.css admin-web/app.js; do
+            if [ ! -f "$required_file" ]; then
+              echo "Error: missing required Admin Web file: $required_file" >&2
+              exit 1
+            fi
+          done
+
+      - name: Run Backend test suite
+        run: npm --prefix backend test
 
   android-tests:
     name: Android Compile & Unit / Robolectric Tests
@@ -62,15 +79,39 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Prepare debug keystore
+      - name: Cache Robolectric artifacts
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ runner.os }}-robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-robolectric-
+
+      - name: Accept Android SDK licenses
+        shell: bash
         run: |
-          chmod +x gradlew
-          if [ -f debug.keystore.base64 ] && [ ! -f debug.keystore ]; then
-            base64 -d debug.keystore.base64 > debug.keystore
+          set -euo pipefail
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -n "$SDK_DIR" ] && [ -d "$SDK_DIR" ]; then
+            mkdir -p "$SDK_DIR/licenses"
+            if [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
+              yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+            fi
           fi
 
-      - name: Compile Kotlin & run unit/Robolectric tests
-        run: ./gradlew :app:compileDebugKotlin :app:testDebugUnitTest --no-daemon
+      - name: Prepare Gradle wrapper and debug keystore
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          if [ -f debug.keystore.base64 ] && [ ! -f debug.keystore ]; then
+            tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
+          elif [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Compile Kotlin & run Android unit/Robolectric tests
+        run: ./gradlew :app:compileDebugKotlin :app:testDebugUnitTest --no-daemon --stacktrace
 
       - name: Upload Android test reports
         if: always()
@@ -100,17 +141,31 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Prepare debug keystore
+      - name: Accept Android SDK licenses
+        shell: bash
         run: |
+          set -euo pipefail
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -n "$SDK_DIR" ] && [ -d "$SDK_DIR" ]; then
+            mkdir -p "$SDK_DIR/licenses"
+            if [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
+              yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+            fi
+          fi
+
+      - name: Prepare Gradle wrapper and debug keystore
+        shell: bash
+        run: |
+          set -euo pipefail
           chmod +x gradlew
           if [ -f debug.keystore.base64 ] && [ ! -f debug.keystore ]; then
-            base64 -d debug.keystore.base64 > debug.keystore
+            tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
           elif [ ! -f debug.keystore ]; then
             keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           fi
 
       - name: Build Debug APK
-        run: ./gradlew :app:assembleDebug --no-daemon
+        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
 
       - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
@@ -120,29 +175,57 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
-      - name: Build Signed Release APK (when release secrets configured)
-        if: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' && secrets.STORE_PASSWORD != '' && secrets.KEY_PASSWORD != '' }}
+      - name: Check Release signing secrets
+        id: release_signing
         env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        shell: bash
         run: |
-          echo "${{ secrets.RELEASE_KEYSTORE_BASE64 }}" | base64 -d > my-upload-key.jks
-          export KEYSTORE_PATH="$PWD/my-upload-key.jks"
-          ./gradlew :app:assembleRelease --no-daemon
+          set -euo pipefail
+          if [ -n "$RELEASE_KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
 
-      - name: Upload Signed Release APK (if built)
-        if: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' && secrets.STORE_PASSWORD != '' && secrets.KEY_PASSWORD != '' }}
+      - name: Build Signed Release APK
+        if: steps.release_signing.outputs.enabled == 'true'
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > my-upload-key.jks
+          chmod 600 my-upload-key.jks
+          if [ ! -s my-upload-key.jks ]; then
+            echo "Error: decoded release keystore is empty." >&2
+            exit 1
+          fi
+          export KEYSTORE_PATH="$PWD/my-upload-key.jks"
+          ./gradlew :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Clean up temporary release keystore
+        if: always()
+        run: rm -f my-upload-key.jks
+
+      - name: Upload Signed Release APK
+        if: steps.release_signing.outputs.enabled == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: alhudhori-pay-release-apk-${{ github.run_number }}
           path: app/build/outputs/apk/release/*.apk
           retention-days: 30
-          if-no-files-found: ignore
+          if-no-files-found: error
 
       - name: Attach APK to GitHub Release on version tags
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          fail_on_unmatched_files: false
           files: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/release/*.apk
