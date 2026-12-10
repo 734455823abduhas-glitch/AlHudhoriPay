@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>الحذوري – لوحة التحكم المالية والإدارية | Al-Hudhori Pay</title>
+  <link rel="stylesheet" href="/admin/styles.css" />
+</head>
+<body>
+  <div id="authGate" class="auth-shell">
+    <div class="auth-card">
+      <div class="brand-header">
+        <div class="brand-badge">الحذوري</div>
+        <div>
+          <h1>Al-Hudhori Pay</h1>
+          <p class="slogan">الحذوري.. شحن ودفع بكل سهولة</p>
+        </div>
+      </div>
+
+      <div id="setupPanel" class="hidden">
+        <h2>تهيئة حساب المدير العام لأول مرة</h2>
+        <p class="muted">لا يوجد أي موظف إداري مسجل بعد. أنشئ حساب المدير العام الأول للنظام.</p>
+        <form id="setupForm" class="form-stack">
+          <label>
+            <span>اسم المستخدم (Username)</span>
+            <input id="setupUsername" type="text" required minlength="3" placeholder="admin_main" autocomplete="username" />
+          </label>
+          <label>
+            <span>الاسم الكامل</span>
+            <input id="setupFullName" type="text" required minlength="2" placeholder="المدير المالي العام" />
+          </label>
+          <label>
+            <span>البريد الإلكتروني</span>
+            <input id="setupEmail" type="email" required placeholder="finance@alhudhori.ye" />
+          </label>
+          <label>
+            <span>كلمة المرور (10 أحرف على الأقل)</span>
+            <input id="setupPassword" type="password" required minlength="10" autocomplete="new-password" />
+          </label>
+          <label>
+            <span>رمز التهيئة الأولية (إن كان مفعلاً بالخادم)</span>
+            <input id="setupPasscode" type="password" placeholder="اختياري ما لم يُعيّن ADMIN_BOOTSTRAP_PASSCODE" />
+          </label>
+          <button type="submit" class="btn btn-primary">إنشاء حساب المدير العام والدخول</button>
+        </form>
+      </div>
+
+      <div id="loginPanel" class="hidden">
+        <h2>تسجيل دخول الإدارة والمحاسبة</h2>
+        <p class="muted">الدخول مقصور على الموظفين المصرح لهم وفق نظام الصلاحيات RBAC.</p>
+        <form id="loginForm" class="form-stack">
+          <label>
+            <span>اسم المستخدم</span>
+            <input id="loginUsername" type="text" required autocomplete="username" />
+          </label>
+          <label>
+            <span>كلمة المرور</span>
+            <input id="loginPassword" type="password" required autocomplete="current-password" />
+          </label>
+          <button type="submit" class="btn btn-primary">دخول إلى لوحة التحكم</button>
+        </form>
+      </div>
+
+      <div id="authError" class="alert alert-danger hidden" role="alert"></div>
+    </div>
+  </div>
+
+  <div id="appShell" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-badge">الحذوري</div>
+        <div>
+          <strong>لوحة الإدارة المالية</strong>
+          <small>Al-Hudhori Pay</small>
+        </div>
+      </div>
+
+      <nav class="nav-list" id="navList">
+        <button class="nav-item active" data-tab="overview">المؤشرات المالية</button>
+        <button class="nav-item" data-tab="deposits">مراجعة الإيداعات</button>
+        <button class="nav-item" data-tab="orders">طلبات الشحن والمطابقة</button>
+        <button class="nav-item" data-tab="users">المستخدمون والمحافظ</button>
+        <button class="nav-item" data-tab="packages">الباقات والتسعير</button>
+        <button class="nav-item" data-tab="providers">المزودون والربط</button>
+        <button class="nav-item" data-tab="reports">التقارير والتصدير</button>
+        <button class="nav-item" data-tab="governance">الصلاحيات والتدقيق والنسخ</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div id="staffBadge" class="staff-badge"></div>
+        <button id="logoutBtn" class="btn btn-danger-outline">تسجيل الخروج</button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div>
+          <h1 id="pageTitle">المؤشرات المالية العامة</h1>
+          <p class="muted" id="pageSubtitle">رقابة فورية على دفتر الأستاذ المزدوج والأرصدة بالريال اليمني</p>
+        </div>
+        <div class="topbar-actions">
+          <span id="ledgerBadge" class="status-pill status-neutral">جاري التحقق...</span>
+          <button id="refreshBtn" class="btn btn-secondary">تحديث البيانات</button>
+        </div>
+      </header>
+
+      <div id="globalNotice" class="alert hidden"></div>
+
+      <!-- TAB: OVERVIEW -->
+      <section id="tab-overview" class="tab-panel">
+        <div id="kpiGrid" class="kpi-grid"></div>
+        <div class="card">
+          <h3>حالة التكامل والسياسات المالية</h3>
+          <ul class="policy-list">
+            <li>تعديل الأرصدة يتم حصرياً عبر قيود دفتر الأستاذ المزدوج داخل الخادم (SUM(DEBIT) == SUM(CREDIT)).</li>
+            <li>الموصلات الحية للشركات لا تتفعل إلا بتزويد بيانات الاعتماد الرسمية؛ طلبات المزود غير المربوطة تدخل معالجة يدوية آمنة.</li>
+            <li>جميع قرارات الإيداع والحظر وتعديل الأسعار مسجلة في سجل التدقيق غير القابل للتعديل.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- TAB: DEPOSITS -->
+      <section id="tab-deposits" class="tab-panel hidden">
+        <div class="card">
+          <div class="card-head">
+            <h3>طلبات الإيداع اليدوي (جوالي / جيب / ون كاش / موبايل موني / الكريمي)</h3>
+          </div>
+          <div id="depositsTableWrap" class="table-wrap"></div>
+        </div>
+      </section>
+
+      <!-- TAB: ORDERS -->
+      <section id="tab-orders" class="tab-panel hidden">
+        <div class="card">
+          <div class="card-head">
+            <h3>سجل طلبات الشحن والباقات ومطابقة المعلقة</h3>
+          </div>
+          <div id="ordersTableWrap" class="table-wrap"></div>
+        </div>
+      </section>
+
+      <!-- TAB: USERS -->
+      <section id="tab-users" class="tab-panel hidden">
+        <div class="card">
+          <div class="card-head">
+            <h3>إدارة العملاء والأرصدة</h3>
+            <form id="userSearchForm" class="inline-form">
+              <input id="userSearchInput" type="search" placeholder="ابحث برقم الهاتف أو الاسم..." />
+              <button type="submit" class="btn btn-primary">بحث</button>
+            </form>
+          </div>
+          <div id="usersTableWrap" class="table-wrap"></div>
+        </div>
+      </section>
+
+      <!-- TAB: PACKAGES -->
+      <section id="tab-packages" class="tab-panel hidden">
+        <div class="card">
+          <div class="card-head">
+            <h3>إدارة الباقات والأسعار (صنعاء / عدن) وتكلفة الشراء</h3>
+          </div>
+          <div id="packagesTableWrap" class="table-wrap"></div>
+        </div>
+      </section>
+
+      <!-- TAB: PROVIDERS -->
+      <section id="tab-providers" class="tab-panel hidden">
+        <div class="card">
+          <h3>إضافة موصل شركة أو موزع جديد</h3>
+          <form id="addProviderForm" class="grid-form">
+            <label><span>اسم المزود</span><input name="nameAr" required placeholder="مثال: موزع يمن موبايل الرسمي" /></label>
+            <label><span>النوع</span>
+              <select name="providerType">
+                <option value="DIRECT_CARRIER">شركة اتصال مباشرة</option>
+                <option value="WHOLESALER">موزع / تاجر جملة</option>
+              </select>
+            </label>
+            <label><span>الموصل (Adapter)</span>
+              <select name="adapterKey">
+                <option value="MANUAL_DISPATCH">توجيه يدوي مؤكد (MANUAL_DISPATCH)</option>
+                <option value="SANDBOX_INSTANT">محاكاة فورية للاختبار (SANDBOX_INSTANT)</option>
+                <option value="SANDBOX_ASYNC_PENDING">محاكاة معلق للتسوية (SANDBOX_ASYNC_PENDING)</option>
+                <option value="OFFICIAL_API_REQUIRED">ربط API رسمي (يتطلب تفعيل الاعتمادات)</option>
+              </select>
+            </label>
+            <label><span>الشبكات المدعومة</span><input name="supportedOperators" value="YM,YOU,SABAFON,Y" required /></label>
+            <label><span>الأولوية (الأقل أولاً)</span><input name="priority" type="number" value="15" required /></label>
+            <label><span>الرصيد المبدئي (ر.ي)</span><input name="balanceYer" type="number" value="0" min="0" /></label>
+            <label><span>رابط API الرسمي (اختياري)</span><input name="apiEndpoint" type="url" placeholder="https://api.example.ye" /></label>
+            <div class="checkbox-row">
+              <label><input type="checkbox" name="isEnabled" checked /> تفعيل المزود</label>
+            </div>
+            <button type="submit" class="btn btn-primary">حفظ وإضافة المزود</button>
+          </form>
+        </div>
+        <div class="card">
+          <h3>المزودون والموصلات الحالية</h3>
+          <div id="providersTableWrap" class="table-wrap"></div>
+        </div>
+      </section>
+
+      <!-- TAB: REPORTS -->
+      <section id="tab-reports" class="tab-panel hidden">
+        <div class="card">
+          <h3>التقارير المالية والإدارية والتصدير</h3>
+          <form id="reportFilterForm" class="grid-form">
+            <label><span>نوع التقرير</span>
+              <select id="reportTypeSelect">
+                <option value="DAILY_FINANCE">1. التقرير المالي اليومي</option>
+                <option value="MONTHLY_FINANCE">2. التقرير المالي الشهري</option>
+                <option value="DEPOSITS_BY_METHOD">3. تقرير الإيداعات حسب وسيلة الدفع</option>
+                <option value="SALES_BY_OPERATOR">4. تقرير المبيعات حسب شركة الاتصالات</option>
+                <option value="NET_PROFIT">5. تقرير الأرباح الصافية</option>
+                <option value="COMMISSIONS">6. تقرير العمولات</option>
+                <option value="PENDING_AND_FAILED">7. تقرير العمليات المعلقة والفاشلة</option>
+                <option value="REFUNDS">8. تقرير المبالغ المستردة</option>
+                <option value="USER_BALANCES">9. تقرير أرصدة المستخدمين</option>
+                <option value="LEDGER_AUDIT">10. تقرير حركات دفتر الأستاذ المالي</option>
+                <option value="PROVIDER_CONSUMPTION">11. تقرير استهلاك المزودين</option>
+              </select>
+            </label>
+            <label><span>من تاريخ</span><input id="reportFromDate" type="date" /></label>
+            <label><span>إلى تاريخ</span><input id="reportToDate" type="date" /></label>
+            <div class="btn-group">
+              <button type="submit" class="btn btn-primary">عرض التقرير</button>
+              <button type="button" id="exportCsvBtn" class="btn btn-secondary">تصدير Excel (CSV)</button>
+              <button type="button" id="exportPdfBtn" class="btn btn-secondary">نسخة طباعة / PDF</button>
+            </div>
+          </form>
+          <div id="reportSummary" class="kpi-grid"></div>
+          <div id="reportTableWrap" class="table-wrap"></div>
+        </div>
+      </section>
+
+      <!-- TAB: GOVERNANCE -->
+      <section id="tab-governance" class="tab-panel hidden">
+        <div class="card">
+          <div class="card-head">
+            <h3>النسخ الاحتياطي المشفّر التحقق لقاعدة البيانات</h3>
+            <button id="createBackupBtn" class="btn btn-primary">إنشاء نسخة احتياطية فورية</button>
+          </div>
+          <div id="backupStatusText" class="muted">يتم التحقق من تكامل قاعدة البيانات المنسوخة تلقائياً بحساب SHA-256.</div>
+        </div>
+
+        <div class="card">
+          <h3>إضافة موظف إداري (RBAC)</h3>
+          <form id="addStaffForm" class="grid-form">
+            <label><span>اسم المستخدم</span><input name="username" required minlength="3" /></label>
+            <label><span>الاسم الكامل</span><input name="fullName" required minlength="2" /></label>
+            <label><span>البريد الإلكتروني</span><input name="email" type="email" required /></label>
+            <label><span>الدور الوظيفي</span>
+              <select name="role">
+                <option value="FINANCE_MANAGER">مدير مالي (محاسبة وتقارير)</option>
+                <option value="DEPOSIT_OFFICER">مراجع إيداعات</option>
+                <option value="SUPPORT_AGENT">دعم العملاء والتسوية</option>
+                <option value="AUDITOR">مراجع حسابات (قراءة وتصدير)</option>
+                <option value="SYSTEM_ADMIN">مدير النظام العام</option>
+              </select>
+            </label>
+            <label><span>كلمة المرور</span><input name="password" type="password" required minlength="10" /></label>
+            <button type="submit" class="btn btn-primary">إضافة الموظف</button>
+          </form>
+          <div id="staffTableWrap" class="table-wrap"></div>
+        </div>
+
+        <div class="card">
+          <h3>سجل التدقيق المالي غير القابل للتعديل (Audit Log)</h3>
+          <div id="auditLogsTableWrap" class="table-wrap"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL FOR ACTIONS (PACKAGE EDIT / DEPOSIT ACTION / BLOCK / RECONCILE) -->
+  <dialog id="actionModal" class="modal">
+    <form id="modalForm" class="modal-card" method="dialog">
+      <h3 id="modalTitle">إجراء إداري</h3>
+      <div id="modalBody" class="form-stack"></div>
+      <div class="modal-actions">
+        <button type="submit" class="btn btn-primary" id="modalSubmitBtn">تأكيد</button>
+        <button type="button" class="btn btn-secondary" id="modalCancelBtn">إلغاء</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/admin/app.js"></script>
+</body>
+</html>

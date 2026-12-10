@@ -1,0 +1,310 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        ('email' in request.auth.token &&
+         'email_verified' in request.auth.token &&
+         request.auth.token.email == '734455823abduhas@gmail.com' &&
+         request.auth.token.email_verified == true)
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- Validation Helpers ---
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+             data.phone is string && data.phone.size() >= 0 && data.phone.size() <= 20 &&
+             data.priceRegion in ['SANAA', 'ADEN'] &&
+             data.accountStatus in ['ACTIVE', 'BLOCKED'] &&
+             data.phoneVerified is bool &&
+             data.pinConfigured is bool &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
+             (!('pinHash' in data) || (data.pinHash is string && data.pinHash.size() <= 128)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidWallet(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.currency == 'YER' &&
+             data.availableFils is int && data.availableFils >= 0 &&
+             data.heldFils is int && data.heldFils >= 0 &&
+             data.totalDepositedFils is int && data.totalDepositedFils >= 0 &&
+             data.totalSpentFils is int && data.totalSpentFils >= 0 &&
+             data.totalRefundedFils is int && data.totalRefundedFils >= 0 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLedgerEntry(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.referenceNo is string && data.referenceNo.size() >= 3 && data.referenceNo.size() <= 64 &&
+             data.txType is string && data.txType.size() >= 2 && data.txType.size() <= 40 &&
+             data.entrySide in ['DEBIT', 'CREDIT'] &&
+             data.amountFils is int && data.amountFils > 0 &&
+             data.descriptionAr is string && data.descriptionAr.size() >= 1 && data.descriptionAr.size() <= 240 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidDepositRequest(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.referenceNo is string && data.referenceNo.size() >= 4 && data.referenceNo.size() <= 64 &&
+             data.methodCode in ['JAWALI', 'JEEB', 'ONECASH', 'MOBILE_MONEY', 'KURAIMI'] &&
+             data.amountFils is int && data.amountFils > 0 && data.amountFils <= 500000000 &&
+             data.providerTxnRef is string && data.providerTxnRef.size() >= 4 && data.providerTxnRef.size() <= 128 &&
+             data.status in ['UNDER_REVIEW', 'APPROVED', 'REJECTED'] &&
+             (!('receiptUri' in data) || (data.receiptUri is string && data.receiptUri.size() <= 500)) &&
+             (!('senderNote' in data) || (data.senderNote is string && data.senderNote.size() <= 300)) &&
+             (!('verifiedBankRef' in data) || (data.verifiedBankRef is string && data.verifiedBankRef.size() <= 128)) &&
+             (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 300)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRechargeOrder(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.referenceNo is string && data.referenceNo.size() >= 4 && data.referenceNo.size() <= 64 &&
+             data.idempotencyKey is string && data.idempotencyKey.size() >= 8 && data.idempotencyKey.size() <= 128 &&
+             data.operatorCode in ['YM', 'YOU', 'SABAFON', 'Y'] &&
+             data.serviceCategory in ['BALANCE', 'INTERNET', 'CALLS'] &&
+             data.targetPhone is string && data.targetPhone.size() == 9 &&
+             data.priceRegion in ['SANAA', 'ADEN'] &&
+             data.sellPriceFils is int && data.sellPriceFils > 0 &&
+             data.commissionFils is int && data.commissionFils >= 0 &&
+             data.discountFils is int && data.discountFils >= 0 &&
+             data.totalChargedFils is int && data.totalChargedFils > 0 &&
+             data.status in ['NEW', 'PROCESSING', 'SUCCESS', 'FAILED', 'PENDING', 'SETTLING', 'REFUNDED'] &&
+             (!('packageId' in data) || (data.packageId is string && data.packageId.size() <= 64)) &&
+             (!('failureReason' in data) || (data.failureReason is string && data.failureReason.size() <= 300)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidNotification(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.titleAr is string && data.titleAr.size() >= 1 && data.titleAr.size() <= 140 &&
+             data.bodyAr is string && data.bodyAr.size() >= 1 && data.bodyAr.size() <= 400 &&
+             data.category is string && data.category.size() >= 2 && data.category.size() <= 40 &&
+             data.read is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSession(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.deviceName is string && data.deviceName.size() >= 1 && data.deviceName.size() <= 120 &&
+             data.deviceModel is string && data.deviceModel.size() >= 1 && data.deviceModel.size() <= 120 &&
+             data.active is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSupportTicket(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.subjectAr is string && data.subjectAr.size() >= 2 && data.subjectAr.size() <= 140 &&
+             data.messageAr is string && data.messageAr.size() >= 4 && data.messageAr.size() <= 1000 &&
+             data.status in ['OPEN', 'IN_PROGRESS', 'RESOLVED'] &&
+             (!('adminReply' in data) || (data.adminReply is string && data.adminReply.size() <= 1000)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCatalogPackage(data) {
+      return data.operatorCode in ['YM', 'YOU', 'SABAFON', 'Y'] &&
+             data.category in ['BALANCE', 'INTERNET', 'CALLS'] &&
+             data.period in ['INSTANT', 'DAILY', 'WEEKLY', 'MONTHLY', 'FEATURED'] &&
+             data.nameAr is string && data.nameAr.size() >= 2 && data.nameAr.size() <= 160 &&
+             (!('descriptionAr' in data) || (data.descriptionAr is string && data.descriptionAr.size() <= 300)) &&
+             (!('quotaLabel' in data) || (data.quotaLabel is string && data.quotaLabel.size() <= 64)) &&
+             (!('validityLabel' in data) || (data.validityLabel is string && data.validityLabel.size() <= 64)) &&
+             data.priceSanaaFils is int && data.priceSanaaFils > 0 &&
+             data.priceAdenFils is int && data.priceAdenFils > 0 &&
+             (!('commissionFils' in data) || (data.commissionFils is int && data.commissionFils >= 0)) &&
+             (!('discountFils' in data) || (data.discountFils is int && data.discountFils >= 0)) &&
+             (!('featured' in data) || data.featured is bool) &&
+             data.enabled is bool &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- Collection Rules ---
+
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    match /catalog_packages/{packageId} {
+      allow get: if isSignedIn() && isValidId(packageId);
+      allow list: if isSignedIn() && existing().enabled == true;
+      allow create, update: if isAdmin() && isValidId(packageId) && isValidCatalogPackage(incoming());
+      allow delete: if isAdmin() && isValidId(packageId);
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isOwner(userId) && isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().accountStatus == 'ACTIVE' &&
+                       incoming().keys().hasAll(['userId', 'fullName', 'phone', 'priceRegion', 'accountStatus', 'phoneVerified', 'pinConfigured', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'fullName', 'phone', 'email', 'priceRegion', 'accountStatus', 'phoneVerified', 'pinConfigured', 'pinHash', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isValidId(userId) && isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+                         isAdmin() ||
+                         (isOwner(userId) &&
+                          incoming().accountStatus == existing().accountStatus &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'email', 'priceRegion', 'phoneVerified', 'pinConfigured', 'pinHash', 'updatedAt']))
+                       );
+
+      allow delete: if false;
+
+      match /wallets/{walletId} {
+        allow get: if isValidId(walletId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        // Zero-trust: User can ONLY initialize an empty 0-balance wallet; ONLY admin/server can credit/debit funds!
+        allow create: if isValidId(walletId) && isValidWallet(incoming()) &&
+                         incoming().userId == userId &&
+                         incoming().keys().hasAll(['userId', 'currency', 'availableFils', 'heldFils', 'totalDepositedFils', 'totalSpentFils', 'totalRefundedFils', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'currency', 'availableFils', 'heldFils', 'totalDepositedFils', 'totalSpentFils', 'totalRefundedFils', 'createdAt', 'updatedAt']) && (
+                           isAdmin() ||
+                           (isOwner(userId) &&
+                            incoming().availableFils == 0 &&
+                            incoming().heldFils == 0 &&
+                            incoming().totalDepositedFils == 0 &&
+                            incoming().totalSpentFils == 0 &&
+                            incoming().totalRefundedFils == 0)
+                         );
+        allow update: if isAdmin() && isValidId(walletId) && isValidWallet(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt;
+        allow delete: if false;
+      }
+
+      match /ledger_entries/{entryId} {
+        allow get: if isValidId(entryId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isAdmin() && isValidId(entryId) && isValidLedgerEntry(incoming()) &&
+                         incoming().userId == userId;
+        // Immutable double-entry ledger lines
+        allow update, delete: if false;
+      }
+
+      match /deposit_requests/{depositId} {
+        allow get: if isValidId(depositId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isOwner(userId) && isValidId(depositId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().status == 'UNDER_REVIEW' &&
+                         !('verifiedBankRef' in incoming()) &&
+                         !('rejectionReason' in incoming()) &&
+                         incoming().keys().hasAll(['userId', 'referenceNo', 'methodCode', 'amountFils', 'providerTxnRef', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'referenceNo', 'methodCode', 'amountFils', 'providerTxnRef', 'receiptUri', 'senderNote', 'status', 'createdAt', 'updatedAt']) &&
+                         isValidDepositRequest(incoming());
+        allow update: if isAdmin() && isValidId(depositId) && isValidDepositRequest(incoming()) &&
+                         existing().status == 'UNDER_REVIEW' &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt;
+        allow delete: if false;
+      }
+
+      match /recharge_orders/{orderId} {
+        allow get: if isValidId(orderId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isOwner(userId) && isValidId(orderId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().status == 'NEW' &&
+                         incoming().keys().hasAll(['userId', 'referenceNo', 'idempotencyKey', 'operatorCode', 'serviceCategory', 'targetPhone', 'priceRegion', 'sellPriceFils', 'commissionFils', 'discountFils', 'totalChargedFils', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'referenceNo', 'idempotencyKey', 'operatorCode', 'packageId', 'serviceCategory', 'targetPhone', 'priceRegion', 'sellPriceFils', 'commissionFils', 'discountFils', 'totalChargedFils', 'status', 'failureReason', 'createdAt', 'updatedAt']) &&
+                         isValidRechargeOrder(incoming());
+        allow update: if isAdmin() && isValidId(orderId) && isValidRechargeOrder(incoming()) &&
+                         !(existing().status in ['SUCCESS', 'REFUNDED']) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt;
+        allow delete: if false;
+      }
+
+      match /notifications/{notificationId} {
+        allow get: if isValidId(notificationId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if (isAdmin() || isOwner(userId)) && isValidId(notificationId) &&
+                         incoming().userId == userId &&
+                         incoming().keys().hasAll(['userId', 'titleAr', 'bodyAr', 'category', 'read', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'titleAr', 'bodyAr', 'category', 'read', 'createdAt', 'updatedAt']) &&
+                         isValidNotification(incoming());
+        allow update: if isValidId(notificationId) && isValidNotification(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (isAdmin() || (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt'])));
+        allow delete: if isOwner(userId) && isValidId(notificationId);
+      }
+
+      match /sessions/{sessionId} {
+        allow get: if isValidId(sessionId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isOwner(userId) && isValidId(sessionId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'deviceName', 'deviceModel', 'active', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'deviceName', 'deviceModel', 'active', 'createdAt', 'updatedAt']) &&
+                         isValidSession(incoming());
+        allow update: if isValidId(sessionId) && isValidSession(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (isOwner(userId) || isAdmin()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['active', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(sessionId);
+      }
+
+      match /support_tickets/{ticketId} {
+        allow get: if isValidId(ticketId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isOwner(userId) && isValidId(ticketId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().status == 'OPEN' &&
+                         !('adminReply' in incoming()) &&
+                         incoming().keys().hasAll(['userId', 'subjectAr', 'messageAr', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'subjectAr', 'messageAr', 'status', 'createdAt', 'updatedAt']) &&
+                         isValidSupportTicket(incoming());
+        allow update: if isAdmin() && isValidId(ticketId) && isValidSupportTicket(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt;
+        allow delete: if false;
+      }
+    }
+  }
+}

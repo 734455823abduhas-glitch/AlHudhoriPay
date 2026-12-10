@@ -1,0 +1,6 @@
+{
+  "name": "الحذوري",
+  "description": "تطبيق الحذوري – Al-Hudhori Pay لخدمات شحن الرصيد وتفعيل الباقات والمحافظ الإلكترونية في اليمن",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

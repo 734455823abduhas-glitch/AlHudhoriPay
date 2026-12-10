@@ -1,0 +1,203 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated customer profile and regional pricing tier",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "fullName": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "priceRegion": { "type": "string", "enum": ["SANAA", "ADEN"] },
+        "accountStatus": { "type": "string", "enum": ["ACTIVE", "BLOCKED"] },
+        "phoneVerified": { "type": "boolean" },
+        "pinConfigured": { "type": "boolean" },
+        "pinHash": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "fullName", "phone", "priceRegion", "accountStatus", "phoneVerified", "pinConfigured", "createdAt", "updatedAt"]
+    },
+    "Wallet": {
+      "title": "Wallet",
+      "description": "Server-controlled Yemeni Riyal wallet snapshot",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "currency": { "type": "string", "enum": ["YER"] },
+        "availableFils": { "type": "integer" },
+        "heldFils": { "type": "integer" },
+        "totalDepositedFils": { "type": "integer" },
+        "totalSpentFils": { "type": "integer" },
+        "totalRefundedFils": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "currency", "availableFils", "heldFils", "totalDepositedFils", "totalSpentFils", "totalRefundedFils", "createdAt", "updatedAt"]
+    },
+    "LedgerEntry": {
+      "title": "LedgerEntry",
+      "description": "Immutable double-entry ledger statement item",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "referenceNo": { "type": "string" },
+        "txType": { "type": "string" },
+        "entrySide": { "type": "string", "enum": ["DEBIT", "CREDIT"] },
+        "amountFils": { "type": "integer" },
+        "descriptionAr": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "referenceNo", "txType", "entrySide", "amountFils", "descriptionAr", "createdAt"]
+    },
+    "DepositRequest": {
+      "title": "DepositRequest",
+      "description": "Manual bank or mobile wallet deposit verification request",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "referenceNo": { "type": "string" },
+        "methodCode": { "type": "string", "enum": ["JAWALI", "JEEB", "ONECASH", "MOBILE_MONEY", "KURAIMI"] },
+        "amountFils": { "type": "integer" },
+        "providerTxnRef": { "type": "string" },
+        "receiptUri": { "type": "string" },
+        "senderNote": { "type": "string" },
+        "status": { "type": "string", "enum": ["UNDER_REVIEW", "APPROVED", "REJECTED"] },
+        "verifiedBankRef": { "type": "string" },
+        "rejectionReason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "referenceNo", "methodCode", "amountFils", "providerTxnRef", "status", "createdAt", "updatedAt"]
+    },
+    "RechargeOrder": {
+      "title": "RechargeOrder",
+      "description": "Telecom recharge or bundle activation order with pricing snapshot",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "referenceNo": { "type": "string" },
+        "idempotencyKey": { "type": "string" },
+        "operatorCode": { "type": "string", "enum": ["YM", "YOU", "SABAFON", "Y"] },
+        "packageId": { "type": "string" },
+        "serviceCategory": { "type": "string", "enum": ["BALANCE", "INTERNET", "CALLS"] },
+        "targetPhone": { "type": "string" },
+        "priceRegion": { "type": "string", "enum": ["SANAA", "ADEN"] },
+        "sellPriceFils": { "type": "integer" },
+        "commissionFils": { "type": "integer" },
+        "discountFils": { "type": "integer" },
+        "totalChargedFils": { "type": "integer" },
+        "status": { "type": "string", "enum": ["NEW", "PROCESSING", "SUCCESS", "FAILED", "PENDING", "SETTLING", "REFUNDED"] },
+        "failureReason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "referenceNo", "idempotencyKey", "operatorCode", "serviceCategory", "targetPhone", "priceRegion", "sellPriceFils", "commissionFils", "discountFils", "totalChargedFils", "status", "createdAt", "updatedAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "User financial and operational notification",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "titleAr": { "type": "string" },
+        "bodyAr": { "type": "string" },
+        "category": { "type": "string" },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "titleAr", "bodyAr", "category", "read", "createdAt", "updatedAt"]
+    },
+    "UserSession": {
+      "title": "UserSession",
+      "description": "Device session record for security management",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "deviceName": { "type": "string" },
+        "deviceModel": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "deviceName", "deviceModel", "active", "createdAt", "updatedAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Customer support inquiry",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "subjectAr": { "type": "string" },
+        "messageAr": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "IN_PROGRESS", "RESOLVED"] },
+        "adminReply": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "subjectAr", "messageAr", "status", "createdAt", "updatedAt"]
+    },
+    "CatalogPackage": {
+      "title": "CatalogPackage",
+      "description": "Managed telecom package catalog with Sanaa and Aden pricing",
+      "type": "object",
+      "properties": {
+        "operatorCode": { "type": "string", "enum": ["YM", "YOU", "SABAFON", "Y"] },
+        "category": { "type": "string", "enum": ["BALANCE", "INTERNET", "CALLS"] },
+        "period": { "type": "string", "enum": ["INSTANT", "DAILY", "WEEKLY", "MONTHLY", "FEATURED"] },
+        "nameAr": { "type": "string" },
+        "descriptionAr": { "type": "string" },
+        "quotaLabel": { "type": "string" },
+        "validityLabel": { "type": "string" },
+        "priceSanaaFils": { "type": "integer" },
+        "priceAdenFils": { "type": "integer" },
+        "commissionFils": { "type": "integer" },
+        "discountFils": { "type": "integer" },
+        "featured": { "type": "boolean" },
+        "enabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["operatorCode", "category", "period", "nameAr", "priceSanaaFils", "priceAdenFils", "enabled", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Customer profile & regional pricing document"
+    },
+    "/users/{userId}/wallets/{walletId}": {
+      "schema": { "$ref": "#/entities/Wallet" },
+      "description": "Customer YER wallet (admin/server write-only)"
+    },
+    "/users/{userId}/ledger_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/LedgerEntry" },
+      "description": "Immutable double-entry ledger lines"
+    },
+    "/users/{userId}/deposit_requests/{depositId}": {
+      "schema": { "$ref": "#/entities/DepositRequest" },
+      "description": "Deposit verification requests"
+    },
+    "/users/{userId}/recharge_orders/{orderId}": {
+      "schema": { "$ref": "#/entities/RechargeOrder" },
+      "description": "Telecom recharge and package orders"
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "User notifications"
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/UserSession" },
+      "description": "Registered user devices and active sessions"
+    },
+    "/users/{userId}/support_tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Technical support tickets"
+    },
+    "/catalog_packages/{packageId}": {
+      "schema": { "$ref": "#/entities/CatalogPackage" },
+      "description": "Telecom packages catalog managed by admin"
+    }
+  }
+}
