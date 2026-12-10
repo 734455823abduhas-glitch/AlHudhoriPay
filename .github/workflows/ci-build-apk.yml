@@ -39,10 +39,12 @@ jobs:
         run: |
           set -euo pipefail
           checked=0
-          while IFS= read -r -d '' file; do
-            node --check "$file"
-            checked=$((checked + 1))
-          done < <(find backend -type f -name '*.mjs' -print0)
+          if [ -d backend ]; then
+            while IFS= read -r -d '' file; do
+              node --check "$file"
+              checked=$((checked + 1))
+            done < <(find backend -type f -name '*.mjs' -print0)
+          fi
 
           if [ "$checked" -eq 0 ]; then
             echo "Error: no backend .mjs files found." >&2
@@ -70,6 +72,22 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Locate Android project directory
+        id: locate_android
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f settings.gradle.kts ] || [ -f settings.gradle ]; then
+            echo "dir=." >> "$GITHUB_OUTPUT"
+          else
+            FOUND=$(find . -maxdepth 3 \( -name 'settings.gradle.kts' -o -name 'settings.gradle' \) -print -quit)
+            if [ -z "$FOUND" ]; then
+              echo "Error: Android settings.gradle(.kts) not found in repository." >&2
+              exit 1
+            fi
+            echo "dir=$(dirname "$FOUND")" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Setup JDK 21
         uses: actions/setup-java@v4
         with:
@@ -78,12 +96,14 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
 
       - name: Cache Robolectric artifacts
         uses: actions/cache@v4
         with:
           path: ~/.m2/repository/org/robolectric
-          key: ${{ runner.os }}-robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+          key: ${{ runner.os }}-robolectric-${{ hashFiles('**/gradle/libs.versions.toml') }}
           restore-keys: |
             ${{ runner.os }}-robolectric-
 
@@ -100,9 +120,14 @@ jobs:
           fi
 
       - name: Prepare Gradle wrapper and debug keystore
+        working-directory: ${{ steps.locate_android.outputs.dir }}
         shell: bash
         run: |
           set -euo pipefail
+          if [ ! -f gradlew ] || [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
+            echo "Gradle wrapper missing; generating wrapper for Gradle 9.3.1..."
+            gradle wrapper --gradle-version 9.3.1
+          fi
           chmod +x gradlew
           if [ -f debug.keystore.base64 ] && [ ! -f debug.keystore ]; then
             tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
@@ -111,6 +136,7 @@ jobs:
           fi
 
       - name: Compile Kotlin & run Android unit/Robolectric tests
+        working-directory: ${{ steps.locate_android.outputs.dir }}
         run: ./gradlew :app:compileDebugKotlin :app:testDebugUnitTest --no-daemon --stacktrace
 
       - name: Upload Android test reports
@@ -118,7 +144,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: android-test-reports
-          path: app/build/reports/tests/testDebugUnitTest/
+          path: ${{ steps.locate_android.outputs.dir }}/app/build/reports/tests/testDebugUnitTest/
           if-no-files-found: ignore
 
   build-apk:
@@ -132,6 +158,22 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Locate Android project directory
+        id: locate_android
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f settings.gradle.kts ] || [ -f settings.gradle ]; then
+            echo "dir=." >> "$GITHUB_OUTPUT"
+          else
+            FOUND=$(find . -maxdepth 3 \( -name 'settings.gradle.kts' -o -name 'settings.gradle' \) -print -quit)
+            if [ -z "$FOUND" ]; then
+              echo "Error: Android settings.gradle(.kts) not found in repository." >&2
+              exit 1
+            fi
+            echo "dir=$(dirname "$FOUND")" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Setup JDK 21
         uses: actions/setup-java@v4
         with:
@@ -140,6 +182,8 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
 
       - name: Accept Android SDK licenses
         shell: bash
@@ -154,9 +198,14 @@ jobs:
           fi
 
       - name: Prepare Gradle wrapper and debug keystore
+        working-directory: ${{ steps.locate_android.outputs.dir }}
         shell: bash
         run: |
           set -euo pipefail
+          if [ ! -f gradlew ] || [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
+            echo "Gradle wrapper missing; generating wrapper for Gradle 9.3.1..."
+            gradle wrapper --gradle-version 9.3.1
+          fi
           chmod +x gradlew
           if [ -f debug.keystore.base64 ] && [ ! -f debug.keystore ]; then
             tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
@@ -165,13 +214,14 @@ jobs:
           fi
 
       - name: Build Debug APK
+        working-directory: ${{ steps.locate_android.outputs.dir }}
         run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
 
       - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: alhudhori-pay-debug-apk-${{ github.run_number }}
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ steps.locate_android.outputs.dir }}/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
           if-no-files-found: error
 
@@ -192,6 +242,7 @@ jobs:
 
       - name: Build Signed Release APK
         if: steps.release_signing.outputs.enabled == 'true'
+        working-directory: ${{ steps.locate_android.outputs.dir }}
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
@@ -210,6 +261,7 @@ jobs:
 
       - name: Clean up temporary release keystore
         if: always()
+        working-directory: ${{ steps.locate_android.outputs.dir }}
         run: rm -f my-upload-key.jks
 
       - name: Upload Signed Release APK
@@ -217,7 +269,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: alhudhori-pay-release-apk-${{ github.run_number }}
-          path: app/build/outputs/apk/release/*.apk
+          path: ${{ steps.locate_android.outputs.dir }}/app/build/outputs/apk/release/*.apk
           retention-days: 30
           if-no-files-found: error
 
@@ -227,5 +279,5 @@ jobs:
         with:
           fail_on_unmatched_files: false
           files: |
-            app/build/outputs/apk/debug/app-debug.apk
-            app/build/outputs/apk/release/*.apk
+            ${{ steps.locate_android.outputs.dir }}/app/build/outputs/apk/debug/app-debug.apk
+            ${{ steps.locate_android.outputs.dir }}/app/build/outputs/apk/release/*.apk
